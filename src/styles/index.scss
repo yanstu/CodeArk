@@ -1,0 +1,211 @@
+// CodeArk 主题变量
+:root {
+  // 颜色系统
+  --primary-color: #409EFF;
+  --success-color: #67C23A;
+  --warning-color: #E6A23C;
+  --danger-color: #F56C6C;
+  --info-color: #909399;
+
+  // 背景色
+  --bg-color: #f5f7fa;
+  --bg-color-overlay: #ffffff;
+  --bg-color-page: #f0f2f5;
+
+  // 文字颜色
+  --text-color-primary: #303133;
+  --text-color-regular: #606266;
+  --text-color-secondary: #909399;
+  --text-color-placeholder: #c0c4cc;
+
+  // 边框
+  --border-color: #dcdfe6;
+  --border-color-light: #e4e7ed;
+  --border-color-lighter: #ebeef5;
+  --border-radius-base: 8px;
+  --border-radius-small: 4px;
+  --border-radius-large: 12px;
+
+  // 阴影
+  --shadow-base: 0 2px 12px 0 rgba(0, 0, 0, 0.08);
+  --shadow-light: 0 2px 8px 0 rgba(0, 0, 0, 0.04);
+  --shadow-dark: 0 4px 16px 0 rgba(0, 0, 0, 0.12);
+
+  // 标题栏
+  --titlebar-height: 40px;
+
+  // 侧边栏
+  --sidebar-width: 240px;
+  --sidebar-width-collapsed: 64px;
+
+  // 过渡
+  --transition-duration: 0.25s;
+  --transition-timing: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+// 全局重置
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  font-family: 'Microsoft YaHei', 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px;
+  color: var(--text-color-primary);
+  background-color: var(--bg-color);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+  user-select: none;
+}
+
+// 允许选择的元素
+.selectable {
+  user-select: text;
+}
+
+// 可拖拽区域
+.draggable {
+  -webkit-app-region: drag;
+}
+
+// 不可拖拽区域
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+// 自定义滚动条（无圆角）
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(144, 147, 153, 0.3);
+  border-radius: 0;
+  transition: background-color 0.2s;
+
+  &:hover {
+    background-color: rgba(144, 147, 153, 0.5);
+  }
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+// 链接样式
+a {
+  color: var(--primary-color);
+  text-decoration: none;
+  transition: color var(--transition-duration);
+
+  &:hover {
+    color: color-mix(in srgb, var(--primary-color) 80%, white);
+  }
+}
+
+// 代码样式
+code {
+  font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  background-color: var(--bg-color-page);
+  padding: 2px 6px;
+  border-radius: var(--border-radius-small);
+  font-size: 13px;
+}
+
+// Element Plus 覆盖
+.el-button {
+  transition: all var(--transition-duration) var(--transition-timing);
+}
+
+.el-card {
+  border-radius: var(--border-radius-base);
+  border: none;
+  box-shadow: var(--shadow-light);
+  transition: box-shadow var(--transition-duration) var(--transition-timing);
+
+  &:hover {
+    box-shadow: var(--shadow-base);
+  }
+}
+
+.el-input__wrapper {
+  border-radius: var(--border-radius-small);
+  transition: box-shadow var(--transition-duration);
+}
+
+.el-dialog {
+  border-radius: var(--border-radius-large);
+}
+
+.el-message-box {
+  border-radius: var(--border-radius-large);
+}
+
+// 通用动画
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.3s ease-out;
+}
+
+.animate-slide-up {
+  animation: slideInUp 0.3s ease-out;
+}
+
+.animate-slide-left {
+  animation: slideInLeft 0.3s ease-out;
+}
+
+.animate-scale-in {
+  animation: scaleIn 0.2s ease-out;
+}
