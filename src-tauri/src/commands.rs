@@ -123,6 +123,15 @@ pub async fn delete_folder(state: State<'_, AppState>, id: String) -> Result<(),
     db.delete_folder(&id).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+pub async fn update_folders_order(
+    state: State<'_, AppState>,
+    folder_ids: Vec<String>,
+) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db.update_folders_order(folder_ids).map_err(|e| e.to_string())
+}
+
 // ==================== 标签相关 ====================
 
 #[tauri::command]
@@ -154,6 +163,15 @@ pub async fn update_tag(
 pub async fn delete_tag(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
     db.delete_tag(&id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn update_tags_order(
+    state: State<'_, AppState>,
+    tag_ids: Vec<String>,
+) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db.update_tags_order(tag_ids).map_err(|e| e.to_string())
 }
 
 // ==================== 导入导出 ====================

@@ -348,8 +348,14 @@ export interface Folder {
   parentId?: string
   icon?: string
   color?: string
+  sortOrder: number
   createdAt: number
   updatedAt: number
+}
+
+// 带子文件夹的树形文件夹结构
+export interface FolderTreeNode extends Folder {
+  children: FolderTreeNode[]
 }
 
 // 标签
@@ -357,6 +363,7 @@ export interface Tag {
   id: string
   name: string
   color: string
+  sortOrder: number
   createdAt: number
 }
 
@@ -373,4 +380,28 @@ export interface AppSettings {
     numbers: boolean
     symbols: boolean
   }
+}
+
+// 更新检查结果
+export interface UpdateCheckResult {
+  has_update: boolean
+  version?: string
+  download_url?: string
+  release_notes?: string
+  publish_date?: string
+}
+
+// 下载进度
+export interface DownloadProgress {
+  downloaded: number
+  total: number
+  percentage: number
+  speed: string
+}
+
+// 更新配置
+export interface UpdateConfig {
+  checkOnStartup: boolean
+  updateUrl: string
+  ignoredVersion?: string
 }

@@ -45,6 +45,8 @@
       v-model="showDialog"
       :record="editingRecord"
       :default-type="defaultType"
+      :default-folder-id="defaultFolderId"
+      :default-tag-ids="defaultTagIds"
       @saved="handleSaved"
     />
   </div>
@@ -94,6 +96,16 @@ const defaultType = computed(() => {
     return RecordType.Server
   }
   return currentType.value as RecordType
+})
+
+// 默认文件夹（当前选中的文件夹）
+const defaultFolderId = computed(() => {
+  return recordStore.currentFolderId
+})
+
+// 默认标签（当前选中的标签）
+const defaultTagIds = computed(() => {
+  return recordStore.currentTagId ? [recordStore.currentTagId] : []
 })
 
 // 过滤后的记录

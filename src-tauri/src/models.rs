@@ -1,4 +1,14 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// 反序列化可选的可空值
+/// 用于区分 "未提供" 和 "明确设置为 null"
+fn deserialize_optional_nullable<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt: Option<Option<String>> = Option::deserialize(deserializer)?;
+    Ok(opt)
+}
 
 // 记录类型枚举
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -116,6 +126,7 @@ pub struct Folder {
     pub parent_id: Option<String>,
     pub icon: Option<String>,
     pub color: Option<String>,
+    pub sort_order: i32,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -135,7 +146,8 @@ pub struct CreateFolderRequest {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateFolderRequest {
     pub name: Option<String>,
-    pub parent_id: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    pub parent_id: Option<Option<String>>,
     pub icon: Option<String>,
     pub color: Option<String>,
 }
@@ -147,6 +159,7 @@ pub struct Tag {
     pub id: String,
     pub name: String,
     pub color: String,
+    pub sort_order: i32,
     pub created_at: i64,
 }
 

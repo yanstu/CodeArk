@@ -186,14 +186,16 @@
       <el-divider content-position="left">组织信息</el-divider>
 
       <el-form-item label="文件夹">
-        <el-select v-model="form.folderId" placeholder="选择文件夹（可选）" clearable style="width: 100%">
-          <el-option
-            v-for="folder in recordStore.folders"
-            :key="folder.id"
-            :label="folder.name"
-            :value="folder.id"
-          />
-        </el-select>
+        <el-tree-select
+          v-model="form.folderId"
+          :data="folderTreeOptions"
+          :props="{ label: 'name', value: 'id', children: 'children' }"
+          placeholder="选择文件夹（可选）"
+          clearable
+          check-strictly
+          :render-after-expand="false"
+          style="width: 100%"
+        />
       </el-form-item>
 
       <el-form-item label="标签">
@@ -225,7 +227,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch } from 'vue'
+import { ref, reactive, watch, computed } from 'vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import { useRecordStore } from '@/stores/records'
@@ -237,6 +239,8 @@ const props = defineProps<{
   modelValue: boolean
   record?: Record | null
   defaultType?: RecordType
+  defaultFolderId?: string
+  defaultTagIds?: string[]
 }>()
 
 const emit = defineEmits<{
@@ -251,6 +255,9 @@ const formRef = ref<FormInstance>()
 const saving = ref(false)
 
 const typeConfigs = Object.values(RECORD_TYPE_CONFIG)
+
+// 文件夹树形选项
+const folderTreeOptions = computed(() => recordStore.folderTree)
 
 // 表单数据
 const getDefaultData = (type: RecordType) => {
@@ -296,14 +303,32 @@ watch(() => props.record, (newRecord) => {
     form.notes = newRecord.notes || ''
     form.data = { ...(newRecord as any).data }
   } else {
+    // 新建记录时使用默认值
     form.type = props.defaultType || RecordType.Server
     form.name = ''
-    form.folderId = undefined
-    form.tagIds = []
+    form.folderId = props.defaultFolderId
+    form.tagIds = props.defaultTagIds ? [...props.defaultTagIds] : []
     form.notes = ''
     form.data = getDefaultData(form.type)
   }
 }, { immediate: true })
+
+// 监听默认值变化（对话框打开时更新）
+watch([() => props.modelValue, () => props.defaultType, () => props.defaultFolderId, () => props.defaultTagIds], ([visible]) => {
+  if (visible && !props.record) {
+    // 新建记录时应用默认值
+    if (props.defaultType) {
+      form.type = props.defaultType
+      form.data = getDefaultData(form.type)
+    }
+    if (props.defaultFolderId) {
+      form.folderId = props.defaultFolderId
+    }
+    if (props.defaultTagIds && props.defaultTagIds.length > 0) {
+      form.tagIds = [...props.defaultTagIds]
+    }
+  }
+})
 
 // 表单验证规则
 const rules: FormRules = {

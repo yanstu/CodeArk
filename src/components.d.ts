@@ -24,14 +24,18 @@ declare module 'vue' {
     ElInputNumber: typeof import('element-plus/es')['ElInputNumber']
     ElOption: typeof import('element-plus/es')['ElOption']
     ElPopover: typeof import('element-plus/es')['ElPopover']
+    ElProgress: typeof import('element-plus/es')['ElProgress']
     ElSelect: typeof import('element-plus/es')['ElSelect']
     ElSwitch: typeof import('element-plus/es')['ElSwitch']
     ElTooltip: typeof import('element-plus/es')['ElTooltip']
+    ElTreeSelect: typeof import('element-plus/es')['ElTreeSelect']
+    FolderTreeItem: typeof import('./components/FolderTreeItem.vue')['default']
     RecordCard: typeof import('./components/RecordCard.vue')['default']
     RecordDialog: typeof import('./components/RecordDialog.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     Sidebar: typeof import('./components/Sidebar.vue')['default']
     TitleBar: typeof import('./components/TitleBar.vue')['default']
+    UpdateModal: typeof import('./components/UpdateModal.vue')['default']
   }
 }

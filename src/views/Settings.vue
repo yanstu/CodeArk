@@ -160,9 +160,27 @@
             </svg>
           </div>
           <div class="app-name">方舟笔记</div>
-          <div class="app-version">版本 1.0.0</div>
+          <div class="app-version">版本 {{ appVersion }}</div>
           <div class="app-desc">开发者配置管理系统</div>
+          <div class="app-links">
+            <a class="github-link" href="https://github.com/yanstu/CodeArk" target="_blank" @click.prevent="openGitHub">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
+              </svg>
+              <span>GitHub</span>
+            </a>
+          </div>
           <div class="app-copyright">安全存储于本地 · 数据加密保护</div>
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <div class="setting-label">检查更新</div>
+            <div class="setting-desc">检查是否有新版本可用</div>
+          </div>
+          <el-button size="small" :loading="checkingUpdate" @click="handleCheckUpdate">
+            {{ checkingUpdate ? '检查中...' : '检查更新' }}
+          </el-button>
         </div>
       </div>
     </div>
@@ -196,17 +214,26 @@ import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { save, open } from '@tauri-apps/plugin-dialog'
 import { writeTextFile, readTextFile } from '@tauri-apps/plugin-fs'
 import { invoke } from '@tauri-apps/api/core'
+import { open as shellOpen } from '@tauri-apps/plugin-shell'
+import { getVersion } from '@tauri-apps/api/app'
 import { useAppStore } from '@/stores/app'
 import { useRecordStore } from '@/stores/records'
+import { UpdateService } from '@/services/update'
 
 const appStore = useAppStore()
 const recordStore = useRecordStore()
+
+// 应用版本
+const appVersion = ref('1.0.0')
 
 // 设置
 const settings = reactive({ ...appStore.settings })
 
 // 密码生成器
 const generatedPassword = ref('')
+
+// 检查更新
+const checkingUpdate = ref(false)
 
 // 修改密码
 const showPasswordDialog = ref(false)
@@ -385,9 +412,43 @@ const handleImport = async () => {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   generatePassword()
+  // 获取应用版本
+  try {
+    appVersion.value = await getVersion()
+  } catch (error) {
+    console.error('获取版本失败:', error)
+  }
 })
+
+// 打开 GitHub
+const openGitHub = async () => {
+  try {
+    await shellOpen('https://github.com/yanstu/CodeArk')
+  } catch (error) {
+    console.error('打开链接失败:', error)
+  }
+}
+
+// 检查更新
+const handleCheckUpdate = async () => {
+  checkingUpdate.value = true
+  try {
+    const result = await UpdateService.checkForUpdate()
+    if (result.has_update) {
+      // 通过事件触发更新弹窗
+      appStore.showUpdateModal(result)
+    } else {
+      ElMessage.success('当前已是最新版本')
+    }
+  } catch (error) {
+    console.error('检查更新失败:', error)
+    ElMessage.error('检查更新失败，请稍后重试')
+  } finally {
+    checkingUpdate.value = false
+  }
+}
 </script>
 
 <style lang="scss" scoped>
@@ -518,7 +579,30 @@ onMounted(() => {
 .app-desc {
   font-size: 14px;
   color: var(--text-color-regular);
+  margin-bottom: 12px;
+}
+
+.app-links {
   margin-bottom: 16px;
+}
+
+.github-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  background-color: var(--bg-color);
+  border-radius: 20px;
+  color: var(--text-color-regular);
+  text-decoration: none;
+  font-size: 13px;
+  transition: all 0.2s;
+  cursor: pointer;
+
+  &:hover {
+    background-color: #24292e;
+    color: #fff;
+  }
 }
 
 .app-copyright {

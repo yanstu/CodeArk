@@ -5,6 +5,7 @@ mod commands;
 mod crypto;
 mod db;
 mod models;
+mod update;
 
 use db::Database;
 use std::sync::Mutex;
@@ -24,7 +25,8 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .plugin(tauri_plugin_store::Builder::new().build());
+        .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_shell::init());
 
     // 单实例插件 - 仅桌面平台
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -98,6 +100,16 @@ fn main() {
                 })
                 .build(app)?;
 
+            // 延迟2秒后检查更新
+            let app_handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                let rt = tokio::runtime::Runtime::new().unwrap();
+                rt.block_on(async {
+                    update::check_update_on_startup(&app_handle).await;
+                });
+            });
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -119,14 +131,25 @@ fn main() {
             commands::create_folder,
             commands::update_folder,
             commands::delete_folder,
+            commands::update_folders_order,
             // 标签相关
             commands::get_all_tags,
             commands::create_tag,
             commands::update_tag,
             commands::delete_tag,
+            commands::update_tags_order,
             // 数据导入导出
             commands::export_data,
             commands::import_data,
+            // 更新相关
+            update::check_for_update,
+            update::download_update,
+            update::cancel_download,
+            update::is_update_downloaded,
+            update::get_file_info,
+            update::open_installer,
+            update::ignore_version,
+            update::exit_app,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

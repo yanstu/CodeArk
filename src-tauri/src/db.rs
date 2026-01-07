@@ -74,6 +74,7 @@ impl Database {
                 parent_id TEXT,
                 icon TEXT,
                 color TEXT,
+                sort_order INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL,
                 FOREIGN KEY (parent_id) REFERENCES folders(id) ON DELETE SET NULL
@@ -84,6 +85,7 @@ impl Database {
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
                 color TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL
             );
 
@@ -94,6 +96,47 @@ impl Database {
             CREATE INDEX IF NOT EXISTS idx_records_updated_at ON records(updated_at);
             "#,
         )?;
+
+        // 数据库迁移：为旧数据库添加 sort_order 字段
+        self.run_migrations()?;
+
+        Ok(())
+    }
+
+    /// 数据库迁移
+    fn run_migrations(&self) -> Result<(), DbError> {
+        // 检查 folders 表是否有 sort_order 列
+        let has_folder_sort_order: bool = self.conn
+            .query_row(
+                "SELECT COUNT(*) > 0 FROM pragma_table_info('folders') WHERE name = 'sort_order'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+
+        if !has_folder_sort_order {
+            self.conn.execute(
+                "ALTER TABLE folders ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
+
+        // 检查 tags 表是否有 sort_order 列
+        let has_tag_sort_order: bool = self.conn
+            .query_row(
+                "SELECT COUNT(*) > 0 FROM pragma_table_info('tags') WHERE name = 'sort_order'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+
+        if !has_tag_sort_order {
+            self.conn.execute(
+                "ALTER TABLE tags ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
+
         Ok(())
     }
 
@@ -409,7 +452,7 @@ impl Database {
 
     pub fn get_all_folders(&self) -> Result<Vec<Folder>, DbError> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, name, parent_id, icon, color, created_at, updated_at FROM folders ORDER BY name",
+            "SELECT id, name, parent_id, icon, color, sort_order, created_at, updated_at FROM folders ORDER BY sort_order ASC, name ASC",
         )?;
 
         let folders = stmt.query_map([], |row| {
@@ -419,8 +462,9 @@ impl Database {
                 parent_id: row.get(2)?,
                 icon: row.get(3)?,
                 color: row.get(4)?,
-                created_at: row.get(5)?,
-                updated_at: row.get(6)?,
+                sort_order: row.get(5)?,
+                created_at: row.get(6)?,
+                updated_at: row.get(7)?,
             })
         })?;
 
@@ -431,9 +475,20 @@ impl Database {
         let id = Uuid::new_v4().to_string();
         let now = Utc::now().timestamp_millis();
 
+        // 获取最大的 sort_order
+        let max_sort_order: i32 = self.conn
+            .query_row(
+                "SELECT COALESCE(MAX(sort_order), -1) FROM folders WHERE parent_id IS ?1",
+                params![req.parent_id],
+                |row| row.get(0),
+            )
+            .unwrap_or(-1);
+
+        let sort_order = max_sort_order + 1;
+
         self.conn.execute(
-            "INSERT INTO folders (id, name, parent_id, icon, color, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![id, req.name, req.parent_id, req.icon, req.color, now, now],
+            "INSERT INTO folders (id, name, parent_id, icon, color, sort_order, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![id, req.name, req.parent_id, req.icon, req.color, sort_order, now, now],
         )?;
 
         Ok(Folder {
@@ -442,6 +497,7 @@ impl Database {
             parent_id: req.parent_id,
             icon: req.icon,
             color: req.color,
+            sort_order,
             created_at: now,
             updated_at: now,
         })
@@ -451,7 +507,7 @@ impl Database {
         let now = Utc::now().timestamp_millis();
 
         let mut folder: Folder = self.conn.query_row(
-            "SELECT id, name, parent_id, icon, color, created_at, updated_at FROM folders WHERE id = ?1",
+            "SELECT id, name, parent_id, icon, color, sort_order, created_at, updated_at FROM folders WHERE id = ?1",
             params![id],
             |row| {
                 Ok(Folder {
@@ -460,8 +516,9 @@ impl Database {
                     parent_id: row.get(2)?,
                     icon: row.get(3)?,
                     color: row.get(4)?,
-                    created_at: row.get(5)?,
-                    updated_at: row.get(6)?,
+                    sort_order: row.get(5)?,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
                 })
             },
         )?;
@@ -469,8 +526,10 @@ impl Database {
         if let Some(name) = req.name {
             folder.name = name;
         }
-        if let Some(parent_id) = req.parent_id {
-            folder.parent_id = Some(parent_id);
+        // 处理 parent_id: Option<Option<String>>
+        // None = 不修改, Some(None) = 设为 null, Some(Some(id)) = 设为指定值
+        if let Some(parent_id_value) = req.parent_id {
+            folder.parent_id = parent_id_value;
         }
         if let Some(icon) = req.icon {
             folder.icon = Some(icon);
@@ -486,6 +545,17 @@ impl Database {
 
         folder.updated_at = now;
         Ok(folder)
+    }
+
+    /// 更新文件夹排序
+    pub fn update_folders_order(&self, folder_ids: Vec<String>) -> Result<(), DbError> {
+        for (index, folder_id) in folder_ids.iter().enumerate() {
+            self.conn.execute(
+                "UPDATE folders SET sort_order = ?1 WHERE id = ?2",
+                params![index as i32, folder_id],
+            )?;
+        }
+        Ok(())
     }
 
     pub fn delete_folder(&self, id: &str) -> Result<(), DbError> {
@@ -510,14 +580,15 @@ impl Database {
     pub fn get_all_tags(&self) -> Result<Vec<Tag>, DbError> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, name, color, created_at FROM tags ORDER BY name")?;
+            .prepare("SELECT id, name, color, sort_order, created_at FROM tags ORDER BY sort_order ASC, name ASC")?;
 
         let tags = stmt.query_map([], |row| {
             Ok(Tag {
                 id: row.get(0)?,
                 name: row.get(1)?,
                 color: row.get(2)?,
-                created_at: row.get(3)?,
+                sort_order: row.get(3)?,
+                created_at: row.get(4)?,
             })
         })?;
 
@@ -528,29 +599,42 @@ impl Database {
         let id = Uuid::new_v4().to_string();
         let now = Utc::now().timestamp_millis();
 
+        // 获取最大的 sort_order
+        let max_sort_order: i32 = self.conn
+            .query_row(
+                "SELECT COALESCE(MAX(sort_order), -1) FROM tags",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or(-1);
+
+        let sort_order = max_sort_order + 1;
+
         self.conn.execute(
-            "INSERT INTO tags (id, name, color, created_at) VALUES (?1, ?2, ?3, ?4)",
-            params![id, req.name, req.color, now],
+            "INSERT INTO tags (id, name, color, sort_order, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, req.name, req.color, sort_order, now],
         )?;
 
         Ok(Tag {
             id,
             name: req.name,
             color: req.color,
+            sort_order,
             created_at: now,
         })
     }
 
     pub fn update_tag(&self, id: &str, req: UpdateTagRequest) -> Result<Tag, DbError> {
         let mut tag: Tag = self.conn.query_row(
-            "SELECT id, name, color, created_at FROM tags WHERE id = ?1",
+            "SELECT id, name, color, sort_order, created_at FROM tags WHERE id = ?1",
             params![id],
             |row| {
                 Ok(Tag {
                     id: row.get(0)?,
                     name: row.get(1)?,
                     color: row.get(2)?,
-                    created_at: row.get(3)?,
+                    sort_order: row.get(3)?,
+                    created_at: row.get(4)?,
                 })
             },
         )?;
@@ -568,6 +652,17 @@ impl Database {
         )?;
 
         Ok(tag)
+    }
+
+    /// 更新标签排序
+    pub fn update_tags_order(&self, tag_ids: Vec<String>) -> Result<(), DbError> {
+        for (index, tag_id) in tag_ids.iter().enumerate() {
+            self.conn.execute(
+                "UPDATE tags SET sort_order = ?1 WHERE id = ?2",
+                params![index as i32, tag_id],
+            )?;
+        }
+        Ok(())
     }
 
     pub fn delete_tag(&self, id: &str) -> Result<(), DbError> {
@@ -609,16 +704,16 @@ impl Database {
         // 导入标签
         for tag in data.tags {
             let _ = self.conn.execute(
-                "INSERT OR REPLACE INTO tags (id, name, color, created_at) VALUES (?1, ?2, ?3, ?4)",
-                params![tag.id, tag.name, tag.color, tag.created_at],
+                "INSERT OR REPLACE INTO tags (id, name, color, sort_order, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![tag.id, tag.name, tag.color, tag.sort_order, tag.created_at],
             );
         }
 
         // 导入文件夹
         for folder in data.folders {
             let _ = self.conn.execute(
-                "INSERT OR REPLACE INTO folders (id, name, parent_id, icon, color, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![folder.id, folder.name, folder.parent_id, folder.icon, folder.color, folder.created_at, folder.updated_at],
+                "INSERT OR REPLACE INTO folders (id, name, parent_id, icon, color, sort_order, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![folder.id, folder.name, folder.parent_id, folder.icon, folder.color, folder.sort_order, folder.created_at, folder.updated_at],
             );
         }
 

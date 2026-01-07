@@ -14,6 +14,12 @@
         </transition>
       </router-view>
     </div>
+
+    <!-- 更新弹窗 -->
+    <UpdateModal
+      v-model="appStore.updateModalVisible"
+      :update-info="appStore.updateInfo"
+    />
   </div>
 </template>
 
@@ -22,6 +28,8 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { useAppStore } from '@/stores/app'
 import TitleBar from '@/components/TitleBar.vue'
 import LockScreen from '@/views/LockScreen.vue'
+import UpdateModal from '@/components/UpdateModal.vue'
+import { UpdateService } from '@/services/update'
 
 const appStore = useAppStore()
 const isLocked = ref(true)
@@ -63,6 +71,16 @@ onMounted(async () => {
 
   // 禁用浏览器右键菜单
   document.addEventListener('contextmenu', handleContextMenu)
+
+  // 初始化更新监听器
+  try {
+    UpdateService.setUpdateCallback((result) => {
+      appStore.showUpdateModal(result)
+    })
+    await UpdateService.initUpdateListener()
+  } catch (error) {
+    console.error('初始化更新监听器失败:', error)
+  }
 })
 
 // 处理解锁
@@ -154,6 +172,9 @@ onUnmounted(() => {
   document.removeEventListener('click', resetIdleTimer)
   document.removeEventListener('keydown', handleGlobalKeydown)
   document.removeEventListener('contextmenu', handleContextMenu)
+
+  // 清理更新监听器
+  UpdateService.destroyUpdateListener()
 })
 </script>
 

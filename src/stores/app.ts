@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { AppSettings } from '@/types'
+import type { AppSettings, UpdateCheckResult, RecordType } from '@/types'
 import { invoke } from '@tauri-apps/api/core'
 
 export const useAppStore = defineStore('app', () => {
@@ -10,6 +10,11 @@ export const useAppStore = defineStore('app', () => {
   const passwordSkipped = ref(false) // 记录是否跳过了密码设置
   const sidebarCollapsed = ref(false)
   const currentSearchQuery = ref('')
+  const typeOrder = ref<RecordType[]>([]) // 记录类型排序
+
+  // 更新相关状态
+  const updateModalVisible = ref(false)
+  const updateInfo = ref<UpdateCheckResult | null>(null)
 
   // 设置
   const settings = ref<AppSettings>({
@@ -114,13 +119,32 @@ export const useAppStore = defineStore('app', () => {
     sidebarCollapsed.value = !sidebarCollapsed.value
   }
 
+  // 显示更新弹窗
+  const showUpdateModal = (info: UpdateCheckResult) => {
+    updateInfo.value = info
+    updateModalVisible.value = true
+  }
+
+  // 隐藏更新弹窗
+  const hideUpdateModal = () => {
+    updateModalVisible.value = false
+  }
+
+  // 设置类型排序
+  const setTypeOrder = (order: RecordType[]) => {
+    typeOrder.value = order
+  }
+
   return {
     isInitialized,
     hasMasterPassword,
     passwordSkipped,
     sidebarCollapsed,
     currentSearchQuery,
+    typeOrder,
     settings,
+    updateModalVisible,
+    updateInfo,
     checkMasterPassword,
     setMasterPassword,
     verifyMasterPassword,
@@ -130,10 +154,13 @@ export const useAppStore = defineStore('app', () => {
     updateSettings,
     loadSettings,
     toggleSidebar,
+    showUpdateModal,
+    hideUpdateModal,
+    setTypeOrder,
   }
 }, {
   persist: {
     key: 'codeark-app',
-    paths: ['sidebarCollapsed', 'settings', 'passwordSkipped'],
+    paths: ['sidebarCollapsed', 'settings', 'passwordSkipped', 'typeOrder'],
   },
 })

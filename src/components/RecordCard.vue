@@ -1,26 +1,37 @@
 <template>
   <div class="record-card" @click="$emit('click')" @contextmenu.prevent="handleContextMenu">
-    <!-- 右键菜单 -->
-    <div
-      v-if="showContextMenu"
-      class="context-menu"
-      :style="{ left: contextMenuPosition.x + 'px', top: contextMenuPosition.y + 'px' }"
-      @click.stop
-    >
-      <div class="context-menu-item" @click="handleContextCommand('copy')">
-        <el-icon><CopyDocument /></el-icon>
-        <span>复制</span>
-      </div>
-      <div class="context-menu-item" @click="handleContextCommand('edit')">
-        <el-icon><Edit /></el-icon>
-        <span>编辑</span>
-      </div>
-      <div class="context-menu-divider"></div>
-      <div class="context-menu-item danger" @click="handleContextCommand('delete')">
-        <el-icon><Delete /></el-icon>
-        <span>删除</span>
-      </div>
-    </div>
+    <!-- 右键菜单使用 Teleport 渲染到 body -->
+    <Teleport to="body">
+      <Transition name="context-menu">
+        <div
+          v-if="showContextMenu"
+          class="context-menu-overlay"
+          @click="showContextMenu = false"
+          @contextmenu.prevent="showContextMenu = false"
+        >
+          <div
+            ref="contextMenuRef"
+            class="context-menu"
+            :style="{ left: contextMenuPosition.x + 'px', top: contextMenuPosition.y + 'px' }"
+            @click.stop
+          >
+            <div class="context-menu-item" @click="handleContextCommand('copy')">
+              <el-icon><CopyDocument /></el-icon>
+              <span>复制</span>
+            </div>
+            <div class="context-menu-item" @click="handleContextCommand('edit')">
+              <el-icon><Edit /></el-icon>
+              <span>编辑</span>
+            </div>
+            <div class="context-menu-divider"></div>
+            <div class="context-menu-item danger" @click="handleContextCommand('delete')">
+              <el-icon><Delete /></el-icon>
+              <span>删除</span>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
 
     <!-- 卡片头部 -->
     <div class="card-header">
@@ -149,7 +160,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import {
   Star, StarFilled, MoreFilled, CopyDocument, Edit, Delete
 } from '@element-plus/icons-vue'
@@ -173,6 +184,7 @@ const recordStore = useRecordStore()
 // 右键菜单状态
 const showContextMenu = ref(false)
 const contextMenuPosition = ref({ x: 0, y: 0 })
+const contextMenuRef = ref<HTMLElement | null>(null)
 
 // 类型配置
 const typeConfig = computed(() => RECORD_TYPE_CONFIG[props.record.type])
@@ -182,18 +194,46 @@ const recordTags = computed(() => {
   return recordStore.tags.filter(t => props.record.tagIds.includes(t.id))
 })
 
-// 右键菜单处理
-const handleContextMenu = (e: MouseEvent) => {
+// 右键菜单处理 - 使用视口坐标
+const handleContextMenu = async (e: MouseEvent) => {
   e.preventDefault()
-  const cardEl = (e.currentTarget as HTMLElement)
-  const cardRect = cardEl.getBoundingClientRect()
 
-  // 计算相对于卡片的位置
+  // 关闭所有可能打开的 dropdown（通过触发全局点击）
+  document.body.click()
+
+  // 等待一帧确保 dropdown 已关闭
+  await new Promise(resolve => requestAnimationFrame(resolve))
+
+  // 先设置初始位置
   contextMenuPosition.value = {
-    x: e.clientX - cardRect.left,
-    y: e.clientY - cardRect.top
+    x: e.clientX,
+    y: e.clientY
   }
   showContextMenu.value = true
+
+  // 等待 DOM 更新后检查边界
+  await nextTick()
+
+  if (contextMenuRef.value) {
+    const menuRect = contextMenuRef.value.getBoundingClientRect()
+    const viewportWidth = window.innerWidth
+    const viewportHeight = window.innerHeight
+
+    let x = e.clientX
+    let y = e.clientY
+
+    // 检查右边界
+    if (x + menuRect.width > viewportWidth) {
+      x = viewportWidth - menuRect.width - 8
+    }
+
+    // 检查下边界
+    if (y + menuRect.height > viewportHeight) {
+      y = viewportHeight - menuRect.height - 8
+    }
+
+    contextMenuPosition.value = { x, y }
+  }
 }
 
 // 右键菜单命令处理
@@ -211,21 +251,6 @@ const handleContextCommand = (command: string) => {
       break
   }
 }
-
-// 点击外部关闭菜单
-const closeContextMenu = () => {
-  showContextMenu.value = false
-}
-
-onMounted(() => {
-  document.addEventListener('click', closeContextMenu)
-  document.addEventListener('contextmenu', closeContextMenu)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('click', closeContextMenu)
-  document.removeEventListener('contextmenu', closeContextMenu)
-})
 
 // 处理下拉菜单命令
 const handleCommand = (command: string) => {
@@ -281,13 +306,12 @@ const formatTime = (timestamp: number) => {
   border-radius: var(--border-radius-large);
   padding: 16px;
   cursor: pointer;
-  transition: all 0.25s var(--transition-timing);
+  transition: all 0.2s ease;
   border: 1px solid transparent;
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-base);
-    border-color: var(--border-color-lighter);
+    border-color: var(--border-color-light);
+    background-color: color-mix(in srgb, var(--bg-color-overlay) 95%, var(--primary-color) 5%);
 
     .card-actions {
       opacity: 1;
@@ -457,33 +481,42 @@ const formatTime = (timestamp: number) => {
 }
 
 // 右键菜单样式
+.context-menu-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2000;
+}
+
 .context-menu {
-  position: absolute;
-  z-index: 1000;
-  min-width: 120px;
+  position: fixed;
+  z-index: 2001;
+  min-width: 140px;
   background-color: var(--bg-color-overlay);
   border: 1px solid var(--border-color-lighter);
   border-radius: var(--border-radius-base);
-  box-shadow: var(--shadow-base);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   padding: 4px 0;
 }
 
 .context-menu-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
+  gap: 10px;
+  padding: 10px 16px;
   font-size: 13px;
   color: var(--text-color-regular);
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition: background-color 0.15s;
 
   &:hover {
     background-color: var(--bg-color);
   }
 
   .el-icon {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   &.danger {
@@ -499,5 +532,25 @@ const formatTime = (timestamp: number) => {
   height: 1px;
   background-color: var(--border-color-lighter);
   margin: 4px 0;
+}
+
+// 右键菜单过渡动画
+.context-menu-enter-active,
+.context-menu-leave-active {
+  transition: opacity 0.15s ease;
+
+  .context-menu {
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+}
+
+.context-menu-enter-from,
+.context-menu-leave-to {
+  opacity: 0;
+
+  .context-menu {
+    transform: scale(0.95);
+    opacity: 0;
+  }
 }
 </style>

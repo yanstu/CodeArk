@@ -2,6 +2,7 @@
 :root {
   // 颜色系统
   --primary-color: #409EFF;
+  --primary-color-light-9: #ecf5ff;
   --success-color: #67C23A;
   --warning-color: #E6A23C;
   --danger-color: #F56C6C;
@@ -208,4 +209,86 @@ code {
 
 .animate-scale-in {
   animation: scaleIn 0.2s ease-out;
+}
+
+// --------------------------------------------------------------------------
+// 拖拽全局样式 (修复 vue3-smooth-dnd 镜像样式丢失和投放问题)
+// --------------------------------------------------------------------------
+
+// 确保容器有高度
+.smooth-dnd-container.vertical {
+  min-height: 10px;
+}
+
+// 拖拽镜像 (Drag Mirror)
+// 注意：vue3-smooth-dnd 通常会将镜像元素 append 到 body，因此需要全局样式
+.folder-drag-item, .type-drag-item {
+  opacity: 1 !important;
+  background-color: var(--bg-color-overlay) !important;
+  border-radius: var(--border-radius-base) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) !important;
+  cursor: grabbing !important;
+  z-index: 99999 !important;
+  position: fixed !important;
+  pointer-events: none !important;
+  
+  display: flex !important;
+  align-items: center;
+  padding: 8px 12px;
+  width: var(--sidebar-width) !important;
+  max-width: 300px;
+  
+  .folder-item, .nav-item {
+    width: 100%;
+    background-color: transparent;
+    border: none;
+    padding: 0;
+  }
+
+  .folder-children {
+    display: none !important;
+  }
+}
+
+.tag-drag-item {
+  opacity: 1 !important;
+  background-color: var(--bg-color-overlay) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) !important;
+  cursor: grabbing !important;
+  z-index: 99999 !important;
+  position: fixed !important;
+  pointer-events: none !important;
+  
+  display: inline-flex !important;
+  align-items: center;
+  padding: 6px 10px !important;
+  width: auto !important; // 关键：标签随内容宽度
+  min-width: 0 !important;
+  border: 1px solid var(--primary-color) !important;
+  
+  .tag-item {
+    background-color: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}
+
+// 拖拽占位符 (Placeholder / Ghost)
+.drag-ghost {
+  opacity: 1 !important;
+  background-color: var(--primary-color-light-9) !important;
+  border: 1px dashed var(--primary-color) !important;
+  border-radius: var(--border-radius-base) !important;
+  visibility: visible !important;
+  box-sizing: border-box !important;
+  margin: 2px 0;
+  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.5, 1); // 增加平滑过渡
+}
+
+// 根目录容器优化 - 增加底部投放热区
+.folder-root-container {
+  min-height: 150px !important; 
+  position: relative;
 }

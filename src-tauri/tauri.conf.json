@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "方舟笔记",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "identifier": "com.fangzhoubiji.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -33,12 +33,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
-      "icons/icon.icns",
       "icons/icon.ico"
     ],
     "resources": [],
@@ -47,10 +48,16 @@
       "digestAlgorithm": "sha256",
       "timestampUrl": "",
       "nsis": {
-        "languages": ["SimpChinese"],
+        "languages": [
+          "SimpChinese"
+        ],
         "displayLanguageSelector": false
       }
     }
   },
-  "plugins": {}
+  "plugins": {
+    "shell": {
+      "open": true
+    }
+  }
 }

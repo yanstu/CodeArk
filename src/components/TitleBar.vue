@@ -1,8 +1,8 @@
 <template>
-  <div class="title-bar" data-tauri-drag-region>
+  <div class="title-bar" @contextmenu.prevent @mousedown="handleDragStart">
     <!-- Logo 和标题 -->
-    <div class="title-bar__left" data-tauri-drag-region>
-      <div class="logo" data-tauri-drag-region>
+    <div class="title-bar__left">
+      <div class="logo">
         <svg viewBox="0 0 32 32" width="24" height="24">
           <path fill="currentColor" d="M16 2L4 8v16l12 6 12-6V8L16 2zm0 2.5l9 4.5v11l-9 4.5-9-4.5V9l9-4.5zM8 10.5v7l6 3v-7l-6-3zm16 0l-6 3v7l6-3v-7zM16 13l-4.5-2.25v4.5L16 17.5l4.5-2.25v-4.5L16 13z"/>
         </svg>
@@ -11,7 +11,7 @@
     </div>
 
     <!-- 搜索栏 -->
-    <div class="title-bar__center">
+    <div class="title-bar__center" @mousedown.stop>
       <el-popover
         ref="searchPopoverRef"
         :visible="showSearchResults"
@@ -19,7 +19,8 @@
         :width="400"
         :show-arrow="false"
         :offset="8"
-        @click-outside="showSearchResults = false"
+        :teleported="true"
+        popper-class="search-popover"
       >
         <template #reference>
           <el-input
@@ -32,9 +33,10 @@
             @input="handleGlobalSearch"
             @focus="handleSearchFocus"
             @keydown="handleSearchKeydown"
+            @clear="handleSearchClear"
           />
         </template>
-        <div class="search-results" v-if="hasSearchResults">
+        <div class="search-results" v-if="hasSearchResults" @mousedown.prevent>
           <!-- 文件夹结果 -->
           <div v-if="searchFolders.length > 0" class="search-section">
             <div class="search-section-title">文件夹</div>
@@ -90,7 +92,7 @@
     </div>
 
     <!-- 窗口控制按钮 -->
-    <div class="title-bar__right">
+    <div class="title-bar__right" @mousedown.stop>
       <el-tooltip content="最小化" placement="bottom" :show-after="500">
         <button class="window-btn" @click="minimizeWindow">
           <el-icon><Minus /></el-icon>
@@ -109,7 +111,7 @@
           <el-icon><Top /></el-icon>
         </button>
       </el-tooltip>
-      <el-tooltip content="关闭" placement="bottom" :show-after="500">
+      <el-tooltip content="隐藏到托盘" placement="bottom" :show-after="500">
         <button class="window-btn close-btn" @click="closeWindow">
           <el-icon><Close /></el-icon>
         </button>
@@ -320,9 +322,47 @@ const handleSelectRecord = (record: Record) => {
   router.push(`/record/${record.id}`)
 }
 
+// 清空搜索
+const handleSearchClear = () => {
+  searchQuery.value = ''
+  searchFolders.value = []
+  searchTags.value = []
+  searchRecordsResult.value = []
+  showSearchResults.value = false
+}
+
+// 点击外部关闭搜索结果
+const handleClickOutside = (e: MouseEvent) => {
+  if (!showSearchResults.value) return
+
+  const target = e.target as HTMLElement
+  // 检查是否点击在搜索输入框内
+  const searchInput = searchInputRef.value?.$el || searchInputRef.value
+  if (searchInput && searchInput.contains(target)) return
+
+  // 检查是否点击在搜索结果弹窗内
+  const popover = document.querySelector('.search-popover')
+  if (popover && popover.contains(target)) return
+
+  // 点击在外部，关闭搜索结果
+  showSearchResults.value = false
+}
+
 // 聚焦搜索框（供外部调用）
 const focusSearch = () => {
   searchInputRef.value?.focus()
+}
+
+// 开始拖拽窗口 - 只在左键按下时触发
+const handleDragStart = async (e: MouseEvent) => {
+  // 只响应左键
+  if (e.button !== 0) return
+
+  try {
+    await appWindow.startDragging()
+  } catch (error) {
+    console.error('Failed to start dragging:', error)
+  }
 }
 
 // 窗口操作
@@ -359,9 +399,10 @@ const togglePin = async () => {
 
 const closeWindow = async () => {
   try {
-    await appWindow.close()
+    // 隐藏窗口到系统托盘，而不是关闭
+    await appWindow.hide()
   } catch (error) {
-    console.error('Failed to close window:', error)
+    console.error('Failed to hide window:', error)
   }
 }
 
@@ -369,6 +410,9 @@ const closeWindow = async () => {
 let unlistenResize: (() => void) | undefined
 
 onMounted(async () => {
+  // 添加点击外部关闭搜索结果的监听
+  document.addEventListener('mousedown', handleClickOutside)
+
   try {
     isMaximized.value = await appWindow.isMaximized()
     unlistenResize = await appWindow.onResized(async () => {
@@ -380,6 +424,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  document.removeEventListener('mousedown', handleClickOutside)
   unlistenResize?.()
 })
 
@@ -399,13 +444,12 @@ defineExpose({
   border-bottom: 1px solid var(--border-color-lighter);
   padding: 0 8px;
   flex-shrink: 0;
-  -webkit-app-region: drag;
+  cursor: default;
 
   &__left {
     display: flex;
     align-items: center;
     width: 200px;
-    -webkit-app-region: drag;
   }
 
   &__center {
@@ -414,14 +458,12 @@ defineExpose({
     justify-content: center;
     max-width: 500px;
     padding: 0 20px;
-    -webkit-app-region: no-drag;
   }
 
   &__right {
     display: flex;
     align-items: center;
     gap: 2px;
-    -webkit-app-region: no-drag;
   }
 }
 
@@ -431,7 +473,6 @@ defineExpose({
   gap: 8px;
   color: var(--primary-color);
   font-weight: 600;
-  -webkit-app-region: drag;
 
   svg {
     transition: transform 0.3s ease;

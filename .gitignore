@@ -11,3 +11,4 @@ src-tauri/target
 /.claude
 /package-lock.json
 /src-tauri/Cargo.lock
+/AGENTS.md

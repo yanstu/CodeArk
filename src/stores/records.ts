@@ -1,10 +1,16 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { Record, Folder, Tag, RecordType } from '@/types'
+import type { Record, Folder, Tag, RecordType, FolderTreeNode } from '@/types'
 import { invoke } from '@tauri-apps/api/core'
 import MiniSearch from 'minisearch'
 
 export const useRecordStore = defineStore('records', () => {
+  // helper: 标准化 parentId，避免 null/undefined 混用导致树渲染失败
+  const normalizeFolder = (folder: Folder): Folder => ({
+    ...folder,
+    parentId: folder.parentId ?? undefined,
+  })
+
   // 状态
   const records = ref<Record[]>([])
   const folders = ref<Folder[]>([])
@@ -33,6 +39,30 @@ export const useRecordStore = defineStore('records', () => {
     }
   }
 
+  // 构建文件夹树形结构
+  const folderTree = computed((): FolderTreeNode[] => {
+    const buildTree = (parentId: string | undefined): FolderTreeNode[] => {
+      return folders.value
+        .filter(f => f.parentId === parentId)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map(f => ({
+          ...f,
+          children: buildTree(f.id),
+        }))
+    }
+    return buildTree(undefined)
+  })
+
+  // 获取文件夹及其所有子文件夹的ID列表
+  const getDescendantFolderIds = (folderId: string): string[] => {
+    const result: string[] = [folderId]
+    const children = folders.value.filter(f => f.parentId === folderId)
+    for (const child of children) {
+      result.push(...getDescendantFolderIds(child.id))
+    }
+    return result
+  }
+
   // 计算属性：过滤后的记录
   const filteredRecords = computed(() => {
     let result = [...records.value]
@@ -46,9 +76,10 @@ export const useRecordStore = defineStore('records', () => {
       result = result.filter(r => r.type === currentType.value)
     }
 
-    // 按文件夹过滤
+    // 按文件夹过滤（包含子文件夹）
     if (currentFolderId.value) {
-      result = result.filter(r => r.folderId === currentFolderId.value)
+      const folderIds = getDescendantFolderIds(currentFolderId.value)
+      result = result.filter(r => r.folderId && folderIds.includes(r.folderId))
     }
 
     // 按标签过滤
@@ -82,7 +113,7 @@ export const useRecordStore = defineStore('records', () => {
         invoke<Tag[]>('get_all_tags'),
       ])
       records.value = recordsData
-      folders.value = foldersData
+      folders.value = foldersData.map(normalizeFolder)
       tags.value = tagsData
       initSearch()
     } catch (error) {
@@ -148,10 +179,10 @@ export const useRecordStore = defineStore('records', () => {
   }
 
   // 文件夹操作
-  const createFolder = async (folder: Omit<Folder, 'id' | 'createdAt' | 'updatedAt'>): Promise<Folder | null> => {
+  const createFolder = async (folder: Omit<Folder, 'id' | 'createdAt' | 'updatedAt' | 'sortOrder'>): Promise<Folder | null> => {
     try {
       const newFolder = await invoke<Folder>('create_folder', { folder })
-      folders.value.push(newFolder)
+      folders.value.push(normalizeFolder(newFolder))
       return newFolder
     } catch (error) {
       console.error('Failed to create folder:', error)
@@ -159,12 +190,12 @@ export const useRecordStore = defineStore('records', () => {
     }
   }
 
-  const updateFolder = async (id: string, updates: Partial<Folder>): Promise<boolean> => {
+  const updateFolder = async (id: string, updates: Partial<Folder> & { parentId?: string | null }): Promise<boolean> => {
     try {
       const updatedFolder = await invoke<Folder>('update_folder', { id, updates })
       const index = folders.value.findIndex(f => f.id === id)
       if (index !== -1) {
-        folders.value[index] = updatedFolder
+        folders.value[index] = normalizeFolder(updatedFolder)
       }
       return true
     } catch (error) {
@@ -175,11 +206,18 @@ export const useRecordStore = defineStore('records', () => {
 
   const deleteFolder = async (id: string): Promise<boolean> => {
     try {
+      // 获取所有子文件夹ID
+      const allFolderIds = getDescendantFolderIds(id)
+
+      // 删除所有子文件夹（从后端删除父文件夹会级联删除子文件夹，这里只需删除一次）
       await invoke('delete_folder', { id })
-      folders.value = folders.value.filter(f => f.id !== id)
-      // 清除该文件夹下所有记录的文件夹关联
+
+      // 从本地状态中移除该文件夹及其所有子文件夹
+      folders.value = folders.value.filter(f => !allFolderIds.includes(f.id))
+
+      // 清除这些文件夹下所有记录的文件夹关联
       records.value.forEach(r => {
-        if (r.folderId === id) {
+        if (r.folderId && allFolderIds.includes(r.folderId)) {
           r.folderId = undefined
         }
       })
@@ -190,8 +228,26 @@ export const useRecordStore = defineStore('records', () => {
     }
   }
 
+  // 更新文件夹排序
+  const updateFoldersOrder = async (folderIds: string[]): Promise<boolean> => {
+    try {
+      await invoke('update_folders_order', { folderIds })
+      // 更新本地排序
+      folderIds.forEach((id, index) => {
+        const folder = folders.value.find(f => f.id === id)
+        if (folder) {
+          folder.sortOrder = index
+        }
+      })
+      return true
+    } catch (error) {
+      console.error('Failed to update folders order:', error)
+      return false
+    }
+  }
+
   // 标签操作
-  const createTag = async (tag: Omit<Tag, 'id' | 'createdAt'>): Promise<Tag | null> => {
+  const createTag = async (tag: Omit<Tag, 'id' | 'createdAt' | 'sortOrder'>): Promise<Tag | null> => {
     try {
       const newTag = await invoke<Tag>('create_tag', { tag })
       tags.value.push(newTag)
@@ -231,6 +287,24 @@ export const useRecordStore = defineStore('records', () => {
     }
   }
 
+  // 更新标签排序
+  const updateTagsOrder = async (tagIds: string[]): Promise<boolean> => {
+    try {
+      await invoke('update_tags_order', { tagIds })
+      // 更新本地排序
+      tagIds.forEach((id, index) => {
+        const tag = tags.value.find(t => t.id === id)
+        if (tag) {
+          tag.sortOrder = index
+        }
+      })
+      return true
+    } catch (error) {
+      console.error('Failed to update tags order:', error)
+      return false
+    }
+  }
+
   // 设置过滤器
   const setFilter = (type: RecordType | 'all' | 'favorites', folderId?: string, tagId?: string) => {
     currentType.value = type
@@ -252,6 +326,7 @@ export const useRecordStore = defineStore('records', () => {
     currentTagId,
     currentType,
     filteredRecords,
+    folderTree,
     searchRecords,
     loadAll,
     createRecord,
@@ -261,10 +336,13 @@ export const useRecordStore = defineStore('records', () => {
     createFolder,
     updateFolder,
     deleteFolder,
+    updateFoldersOrder,
     createTag,
     updateTag,
     deleteTag,
+    updateTagsOrder,
     setFilter,
     getRecordById,
+    getDescendantFolderIds,
   }
 })
